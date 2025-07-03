@@ -30,7 +30,7 @@ def write_logs(uid, gacha_log):
         worksheet = workbook.add_worksheet(gachaTypeName)
         content_css = workbook.add_format({"align": "left", "font_name": "微软雅黑", "border_color": "#c4c2bf", "bg_color": "#ebebeb", "border": 1})
         title_css = workbook.add_format(
-            {"align": "left", "font_name": "微软雅黑", "color": "#757575", "bg_color": "#dbd7d3", "border_color": "#c4c2bf", "border": 1, "bold": True}
+            {"align": "left", "font_name": "微软雅黑", "font_color": "#757575", "bg_color": "#dbd7d3", "border_color": "#c4c2bf", "border": 1, "bold": True}
         )
         excel_header = ["时间", "名称", "类别", "星级", "祈愿类型", "总次数", "保底内"]
         worksheet.set_column("A:A", 22)
@@ -56,9 +56,9 @@ def write_logs(uid, gacha_log):
             if excel_data[3] == 5:
                 pity_counter = 0
 
-        star_5 = workbook.add_format({"color": "#bd6932", "bold": True})
-        star_4 = workbook.add_format({"color": "#a256e1", "bold": True})
-        star_3 = workbook.add_format({"color": "#8e8e8e"})
+        star_5 = workbook.add_format({"font_color": "#bd6932", "bold": True})
+        star_4 = workbook.add_format({"font_color": "#a256e1", "bold": True})
+        star_3 = workbook.add_format({"font_color": "#8e8e8e"})
         first_row = 1  # 不包含表头第一行 (zero indexed)
         first_col = 0  # 第一列
         last_row = len(gachaDictList)  # 最后一行
