@@ -21,23 +21,40 @@ from utils import config_path, gen_path, logger, press_any_key_to_exit
 
 
 def get_cloud_log_files():
-    """列出云·原神可能写入抽卡链接的日志文件，最新修改的排在前面。"""
+    """返回按修改时间从新到旧排列的云·原神日志候选。
+
+    每日日志可能很多，只取最近 10 份；NativeSDK.log、MiHoYoSDK.log
+    是固定路径的 SDK 日志，不参与这个截断。
+    """
     local = Path.home() / "AppData/Local"
     cloud_dirs = [
         local / "miHoYo/GenshinImpactCloudGame",
         local / "GenshinImpactCloudGame",
         local / "HoYoverse/GenshinImpactCloudGame",
     ]
-    patterns = [
-        "logs/GenshinImpactCloudGame_*.log",
-        "config/logs/NativeSDK.log",
-        "config/logs/MiHoYoSDK.log",
-    ]
-    files = set()
+
+    def mtime(path):
+        try:
+            return path.stat().st_mtime if path.is_file() else None
+        except OSError:
+            return None
+
+    daily_logs = []
+    sdk_logs = []
     for cloud_dir in cloud_dirs:
-        for pattern in patterns:
-            files.update(p for p in cloud_dir.glob(pattern) if p.is_file())
-    return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
+        for path in cloud_dir.glob("logs/GenshinImpactCloudGame_*.log"):
+            m = mtime(path)
+            if m is not None:
+                daily_logs.append((m, path))
+        for name in ("NativeSDK.log", "MiHoYoSDK.log"):
+            path = cloud_dir / "config/logs" / name
+            m = mtime(path)
+            if m is not None:
+                sdk_logs.append((m, path))
+
+    daily_logs = sorted(daily_logs, key=lambda item: item[0], reverse=True)[:10]
+    candidates = sorted(daily_logs + sdk_logs, key=lambda item: item[0], reverse=True)
+    return [path for _, path in candidates]
 
 
 def main():
@@ -298,7 +315,7 @@ if __name__ == "__main__":
         cloud_logs = get_cloud_log_files()
         if not cloud_logs:
             logger.info("云·原神日志不存在")
-        for log_cloudys in cloud_logs[:10]:
+        for log_cloudys in cloud_logs:
             try:
                 log_text = log_cloudys.read_text(encoding="utf8", errors="ignore")
             except OSError as e:
@@ -311,12 +328,17 @@ if __name__ == "__main__":
             url = to_api(url)
             logger.info("检查云·原神日志中的链接")
             if check_api(url):
-                s.set_key("url", url)
+                try:
+                    s.set_key("url", url)
+                except OSError as e:
+                    logger.warning(f"保存链接到配置文件失败 {e}")
                 main()
+                break
             else:
                 logger.warning(f"云·原神日志中的链接已失效 {log_cloudys}")
-        if cloud_logs:
-            logger.warning("云·原神日志中没有可用链接，请先在云·原神中打开抽卡记录页面再运行")
+        else:
+            if cloud_logs:
+                logger.warning("云·原神日志中没有可用链接，请先在云·原神中打开抽卡记录页面再运行")
 
     FLAG_USE_LOG_URL = s.get_key("FLAG_USE_LOG_URL")
     if platform.system() != "Windows":
