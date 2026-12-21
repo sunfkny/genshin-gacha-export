@@ -20,6 +20,43 @@ from gacha_metadata import (
 from utils import config_path, gen_path, logger, press_any_key_to_exit
 
 
+def get_cloud_log_files():
+    """返回按修改时间从新到旧排列的云·原神日志候选。
+
+    每日日志可能很多，只取最近 10 份；NativeSDK.log、MiHoYoSDK.log
+    是固定路径的 SDK 日志，不参与这个截断。
+    """
+    local = Path.home() / "AppData/Local"
+    cloud_dirs = [
+        local / "miHoYo/GenshinImpactCloudGame",
+        local / "GenshinImpactCloudGame",
+        local / "HoYoverse/GenshinImpactCloudGame",
+    ]
+
+    def mtime(path):
+        try:
+            return path.stat().st_mtime if path.is_file() else None
+        except OSError:
+            return None
+
+    daily_logs = []
+    sdk_logs = []
+    for cloud_dir in cloud_dirs:
+        for path in cloud_dir.glob("logs/GenshinImpactCloudGame_*.log"):
+            m = mtime(path)
+            if m is not None:
+                daily_logs.append((m, path))
+        for name in ("NativeSDK.log", "MiHoYoSDK.log"):
+            path = cloud_dir / "config/logs" / name
+            m = mtime(path)
+            if m is not None:
+                sdk_logs.append((m, path))
+
+    daily_logs = sorted(daily_logs, key=lambda item: item[0], reverse=True)[:10]
+    candidates = sorted(daily_logs + sdk_logs, key=lambda item: item[0], reverse=True)
+    return [path for _, path in candidates]
+
+
 def main():
     logger.info("开始获取抽卡记录")
 
@@ -275,17 +312,33 @@ if __name__ == "__main__":
     if FLAG_USE_CLOUDYS_LOG_URL:
         from clipboard_utils import get_url_from_string
 
-        log_cloudys = Path().home() / "AppData/Local/miHoYo/GenshinImpactCloudGame/config/logs/MiHoYoSDK.log"
-        if log_cloudys.exists():
-            logger.info(f"使用云·原神日志 {log_cloudys}")
-            url = get_url_from_string(log_cloudys.read_text("utf8"))
-            if url:
-                url = to_api(url)
-                logger.info("检查云·原神日志中的链接")
-                if check_api(url):
-                    main()
-        else:
+        cloud_logs = get_cloud_log_files()
+        if not cloud_logs:
             logger.info("云·原神日志不存在")
+        for log_cloudys in cloud_logs:
+            try:
+                log_text = log_cloudys.read_text(encoding="utf8", errors="ignore")
+            except OSError as e:
+                logger.warning(f"读取云·原神日志失败 {log_cloudys}: {e}")
+                continue
+            url = get_url_from_string(log_text)
+            if not url:
+                continue
+            logger.info(f"使用云·原神日志 {log_cloudys}")
+            url = to_api(url)
+            logger.info("检查云·原神日志中的链接")
+            if check_api(url):
+                try:
+                    s.set_key("url", url)
+                except OSError as e:
+                    logger.warning(f"保存链接到配置文件失败 {e}")
+                main()
+                break
+            else:
+                logger.warning(f"云·原神日志中的链接已失效 {log_cloudys}")
+        else:
+            if cloud_logs:
+                logger.warning("云·原神日志中没有可用链接，请先在云·原神中打开抽卡记录页面再运行")
 
     FLAG_USE_LOG_URL = s.get_key("FLAG_USE_LOG_URL")
     if platform.system() != "Windows":
@@ -328,7 +381,10 @@ if __name__ == "__main__":
                     modifiy_time_data_2 = file.stat().st_mtime
                     data_2 = file
 
-            assert data_2.is_file(), "缓存文件不存在"
+            assert data_2.is_file(), (
+                f"缓存文件不存在: {data_2}（output_log.txt 最后修改于 "
+                f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(log.stat().st_mtime))}）"
+            )
             logger.info(f"缓存文件 {data_2}")
 
             gge_tmp, _ = GetTempFileName(GetTempPath(), "gge", 0)
