@@ -1,48 +1,16 @@
-# -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import copy_metadata
 
-block_cipher = None
-
-py_files = [
-    'main.py',
-    'capture.py',
-    'clipboard_utils.py',
-    'config.py',
-    'gacha_metadata.py',
-    'render_html.py',
-    'uigf_converter.py',
-    'updater.py',
-    'utils.py',
-    'write_xlsx.py',
-]
-exe_name = 'genshin-gacha-export'
-icon_path = 'ys.ico'
-
-a = Analysis(py_files,
-             pathex=[],
-             binaries=[],
-             datas=[],
-             hiddenimports=[],
-             hookspath=[],
-             runtime_hooks=[],
-             excludes=[],
-             win_no_prefer_redirects=False,
-             win_private_assemblies=False,
-             cipher=block_cipher,
-             noarchive=False)
-pyz = PYZ(a.pure, a.zipped_data,
-             cipher=block_cipher)
-exe = EXE(pyz,
-          a.scripts,
-          a.binaries,
-          a.zipfiles,
-          a.datas,
-          [],
-          name=exe_name,
-          debug=False,
-          bootloader_ignore_signals=False,
-          strip=False,
-          upx=True,
-          upx_exclude=[],
-          runtime_tmpdir=None,
-          console=True,
-          icon=icon_path)
+analysis = Analysis(
+    ["main.py"],
+    datas=copy_metadata("genshin-gacha-export") + [("genshin_gacha_export/exports/items.json", "genshin_gacha_export/exports")],
+    excludes=[],
+)
+exe = EXE(
+    PYZ(analysis.pure),
+    analysis.scripts,
+    analysis.binaries,
+    analysis.datas,
+    name="genshin-gacha-export",
+    console=True,
+    icon="ys.ico",
+)

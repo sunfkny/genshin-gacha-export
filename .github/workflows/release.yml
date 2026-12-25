@@ -5,125 +5,62 @@ on:
     tags:
     - "v*.*.*"
 
+permissions:
+  contents: read
+
 jobs:
-  build-py39:
+  build:
+    permissions:
+      contents: write
     runs-on: windows-2022
     steps:
       - name: Checkout
-        uses: actions/checkout@master
-
-      - name: Cache Python packages
-        uses: actions/cache@v3
-        if: startsWith(runner.os, 'Windows')
-        id: cache-pip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: ~\AppData\Local\pip\Cache
-          key: windows-2022-pip-${{ hashFiles('**/requirements.txt') }}
+          persist-credentials: false
 
-      - name: Install Python lib
-        run: pip install -r requirements.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv run ruff format --check
+      - run: uv run ruff check
+      - run: uv run ty check --error-on-warning
+      - name: Refresh UIGF item dictionary
+        run: uv run --locked -m genshin_gacha_export.exports.items
+      - run: uv run pytest
 
       - name: Get version
-        run: echo "version=$(cat version.txt)" >> $env:GITHUB_ENV
-        
+        run: |
+          $version = uv run --locked -m genshin_gacha_export.version
+          if ($LASTEXITCODE -or -not $version) { throw 'Version lookup failed' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $version) {
+            throw "Tag $env:GITHUB_REF_NAME does not match $version"
+          }
+          "version=$version" >> $env:GITHUB_ENV
+
       - name: Package to exe
-        run: pyinstaller .\main_capture.spec
+        run: uv run pyinstaller .\main_capture.spec
+      - name: Verify embedded version
+        run: |
+          $embedded = & .\dist\genshin-gacha-export.exe --version
+          if ($LASTEXITCODE -or $embedded -ne $env:version) { throw 'Embedded version mismatch' }
+
       - name: Download plugin
-        run: Invoke-WebRequest -Uri "https://github.com/sunfkny/CaptureApp/releases/latest/download/CaptureApp.exe" -OutFile "dist/CaptureApp.exe"
+        run: Invoke-WebRequest -Uri "https://github.com/sunfkny/CaptureApp/releases/download/v0.0.3/CaptureApp.exe" -OutFile "dist/CaptureApp.exe"
       - name: Zip files
         run: Compress-Archive dist\* genshin-gacha-export_capture.zip
-        
-      # - name: Remove output
-      #   run: rm -r dist\*
-        
-      # - name: Package to exe
-      #   run: pyinstaller .\main.spec
-      # - name: Zip files
-      #   run: Compress-Archive dist\* genshin-gacha-export.zip
-
-      # - name: Release files
-      #   uses: softprops/action-gh-release@v1
-      #   with:
-      #     body_path: CHANGELOG.md
-      #     tag_name: ${{ env.version }}
-      #     files: |
-      #       genshin-gacha-export.zip
-      #       genshin-gacha-export_capture.zip
 
       - name: Release files
-        uses: softprops/action-gh-release@v1
-        with:
-          body_path: CHANGELOG.md
-          tag_name: ${{ env.version }}
-          files: |
-            genshin-gacha-export_capture.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:version" genshin-gacha-export_capture.zip --verify-tag --title "$env:version" --notes-file CHANGELOG.md
 
       - name: Install CODING Generic
-        run: npm install coding-generic -g
-        
-      # - name: Upload Artifacts
-      #   run: coding-generic -u="${{ secrets.CODING_ARTIFACTS_TOKEN }}:${{ secrets.CODING_ARTIFACTS_PASSWORD }}" -p="genshin-gacha-export.zip" -r="https://sunfkny-generic.pkg.coding.net/genshin-gacha-export/releases/chunks/genshin-gacha-export.zip?version=${{ env.version }}"
+        run: npm ci --prefix .github/coding --ignore-scripts
 
       - name: Upload Artifacts
-        run: coding-generic -u="${{ secrets.CODING_ARTIFACTS_TOKEN }}:${{ secrets.CODING_ARTIFACTS_PASSWORD }}" -p="genshin-gacha-export_capture.zip" -r="https://sunfkny-generic.pkg.coding.net/genshin-gacha-export/releases/chunks/genshin-gacha-export_capture.zip?version=${{ env.version }}"
-      
-
-  build-py37:
-    runs-on: windows-2019
-    steps:
-      - name: Checkout
-        uses: actions/checkout@master
-
-      - name: Cache Python packages
-        uses: actions/cache@v3
-        if: startsWith(runner.os, 'Windows')
-        id: cache-pip
-        with:
-          path: ~\AppData\Local\pip\Cache
-          key: windows-2019-pip-${{ hashFiles('**/requirements.txt') }}
-
-      - name: Install Python lib
-        run: pip install -r requirements.txt
-
-      - name: Get version
-        run: echo "version=$(cat version.txt)" >> $env:GITHUB_ENV
-        
-      - name: Package to exe
-        run: pyinstaller .\main_capture.spec
-      - name: Download plugin
-        run: Invoke-WebRequest -Uri "https://github.com/sunfkny/CaptureApp/releases/latest/download/CaptureApp.exe" -OutFile "dist/CaptureApp.exe"
-      - name: Zip files
-        run: Compress-Archive dist\* genshin-gacha-export-win7_capture.zip
-
-      # - name: Remove output
-      #   run: rm -r dist\*
-
-      # - name: Package to exe
-      #   run: pyinstaller .\main.spec
-      # - name: Zip files
-      #   run: Compress-Archive dist\* genshin-gacha-export-win7.zip
-
-      # - name: Release files
-      #   uses: softprops/action-gh-release@v1
-      #   with:
-      #     body_path: CHANGELOG.md
-      #     tag_name: ${{ env.version }}
-      #     files: |
-      #       genshin-gacha-export-win7.zip
-      #       genshin-gacha-export-win7_capture.zip
-      - name: Release files
-        uses: softprops/action-gh-release@v1
-        with:
-          body_path: CHANGELOG.md
-          tag_name: ${{ env.version }}
-          files: |
-            genshin-gacha-export-win7_capture.zip
-
-      - name: Install CODING Generic
-        run: npm install coding-generic -g
-
-      # - name: Upload Artifacts
-      #   run: coding-generic -u="${{ secrets.CODING_ARTIFACTS_TOKEN }}:${{ secrets.CODING_ARTIFACTS_PASSWORD }}" -p="genshin-gacha-export-win7.zip" -r="https://sunfkny-generic.pkg.coding.net/genshin-gacha-export/releases/chunks/genshin-gacha-export-win7.zip?version=${{ env.version }}"
-
-      - name: Upload Artifacts
-        run: coding-generic -u="${{ secrets.CODING_ARTIFACTS_TOKEN }}:${{ secrets.CODING_ARTIFACTS_PASSWORD }}" -p="genshin-gacha-export-win7_capture.zip" -r="https://sunfkny-generic.pkg.coding.net/genshin-gacha-export/releases/chunks/genshin-gacha-export-win7_capture.zip?version=${{ env.version }}"
+        env:
+          CODING_USER: ${{ secrets.CODING_ARTIFACTS_TOKEN }}
+          CODING_PASSWORD: ${{ secrets.CODING_ARTIFACTS_PASSWORD }}
+        run: .\.github\coding\node_modules\.bin\coding-generic.cmd -u="${env:CODING_USER}:${env:CODING_PASSWORD}" -p="genshin-gacha-export_capture.zip" -r="https://sunfkny-generic.pkg.coding.net/genshin-gacha-export/releases/chunks/genshin-gacha-export_capture.zip?version=$env:version"

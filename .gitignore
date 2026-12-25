@@ -12,3 +12,7 @@ log.txt
 bin
 CaptureApp.exe
 rootCert.pfx
+
+!genshin_gacha_export/exports/items.json
+!/.github/coding/package*.json
+node_modules/

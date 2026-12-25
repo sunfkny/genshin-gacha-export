@@ -5,14 +5,17 @@ on:
   push:
     tags:
     - "v*.*.*"
-    
+
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-24.04
     steps:
 
     - name: Sync Github Repos To Gitee
-      uses: Yikun/hub-mirror-action@v1.3
+      uses: Yikun/hub-mirror-action@ec47170fa9d126a4bee5a1ab9359845bb1395248 # v1.5
       with:
         src: github/sunfkny
         dst: gitee/sunfkny
@@ -20,7 +23,7 @@ jobs:
         dst_token:  ${{ secrets.GITEE_TOKEN }}
         account_type: user
         clone_style: "https"
-        debug: true
+        debug: false
         force_update: true
         static_list: "genshin-gacha-export"
         timeout: '600s'
